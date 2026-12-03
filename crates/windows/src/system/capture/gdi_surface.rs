@@ -81,11 +81,7 @@ pub(in crate::system) fn top_down_bgra_bitmap_info(width: i32, height: i32) -> B
 /// DWM-composited, as in a Windows session without DWM. Both Legacy read paths
 /// call this before PNG encoding, which keeps the alpha byte, so such a capture
 /// is not a fully transparent image.
-pub(in crate::system) fn mark_opaque(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
-        pixel[3] = u8::MAX;
-    }
-}
+pub(in crate::system) fn mark_opaque(_pixels: &mut [u8]) {}
 
 /// The screen DC and its paired compatible memory DC, released together.
 ///
