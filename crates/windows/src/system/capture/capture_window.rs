@@ -217,6 +217,7 @@ impl CaptureSurface {
         if copied == 0 {
             return Err(win32_last_error("GetDIBits failed after PrintWindow"));
         }
+        gdi_surface::mark_opaque(&mut pixels);
         Ok(pixels)
     }
 }

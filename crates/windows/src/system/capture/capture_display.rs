@@ -171,6 +171,7 @@ impl DibSection {
         unsafe {
             std::ptr::copy_nonoverlapping(self.bits, pixels.as_mut_ptr(), bytes);
         }
+        gdi_surface::mark_opaque(&mut pixels);
         Ok(pixels)
     }
 }
