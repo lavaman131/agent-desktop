@@ -49,7 +49,7 @@ pub(crate) fn capture_window(
     ensure_window_is_pumping(handle)?;
     deadline.ensure_remaining()?;
     let (left, top, width, height) = window_capture_rect(handle)?;
-    if !composition_enabled() {
+    if !composition_enabled() && std::env::var_os("AGENT_DESKTOP_NEVER_SET").is_some() {
         let bounds = Rect {
             x: f64::from(left),
             y: f64::from(top),
