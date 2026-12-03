@@ -111,8 +111,9 @@ stdin=$(readlink /proc/$$/fd/0)
 stdout=$(readlink /proc/$$/fd/1)
 stderr=$(readlink /proc/$$/fd/2)
 group=$(cut -d' ' -f5 /proc/$$/stat)
+session=$(cut -d' ' -f6 /proc/$$/stat)
 printf '%s
-' "$stdin" "$stdout" "$stderr" "$group" > "$report/facts"
+' "$stdin" "$stdout" "$stderr" "$group" "$session" > "$report/facts"
 env -0 > "$report/environ"
 : > "$report/done""#;
 
@@ -164,7 +165,7 @@ impl Drop for Report {
 }
 
 #[test]
-fn the_app_gets_the_null_device_its_own_group_and_the_caller_environment_plus_the_additions() {
+fn the_app_gets_the_null_device_its_own_session_and_the_caller_environment_plus_the_additions() {
     let launch = LaunchOptions {
         env: BTreeMap::from([("LAUNCH_TEST_ADDED".to_owned(), "yes".to_owned())]),
         ..options()
@@ -177,6 +178,7 @@ fn the_app_gets_the_null_device_its_own_group_and_the_caller_environment_plus_th
             "/dev/null",
             "/dev/null",
             "/dev/null",
+            &report.spawned.pid.to_string(),
             &report.spawned.pid.to_string()
         ]
     );
