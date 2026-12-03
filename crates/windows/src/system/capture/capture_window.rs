@@ -8,8 +8,9 @@
 //! windows-sys binding sits behind Win32_Storage_Xps, which this crate does
 //! not enable.
 
-use agent_desktop_core::{AdapterError, Deadline, ErrorCode, ImageBuffer, ImageFormat};
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode, ImageBuffer, ImageFormat, Rect};
 
+use super::capture_display::capture_display_bounds;
 pub(crate) use super::gdi_surface::gdi_balance;
 use super::gdi_surface::{self, GdiDcPair};
 use super::png_codec::encode_bgra_to_png;
@@ -47,7 +48,16 @@ pub(crate) fn capture_window(
     ensure_handle_alive(handle)?;
     ensure_window_is_pumping(handle)?;
     deadline.ensure_remaining()?;
-    let (width, height) = window_capture_size(handle)?;
+    let (left, top, width, height) = window_capture_rect(handle)?;
+    if !composition_enabled() {
+        let bounds = Rect {
+            x: f64::from(left),
+            y: f64::from(top),
+            width: f64::from(width),
+            height: f64::from(height),
+        };
+        return capture_display_bounds(bounds, scale_factor, deadline);
+    }
     let pixels = print_window_bgra(handle, width, height)?;
     let stride = width
         .checked_mul(4)
@@ -88,7 +98,21 @@ fn ensure_window_is_pumping(handle: WindowHandle) -> Result<(), AdapterError> {
     .with_suggestion("Wait for the application to recover, then retry the screenshot"))
 }
 
-fn window_capture_size(handle: WindowHandle) -> Result<(u32, u32), AdapterError> {
+/// Whether DWM composes this session's desktop. Without it, as in a Windows session that runs no
+/// desktop window manager, `PrintWindow` gets only what a window repaints when asked, which a
+/// Chromium-based window leaves mostly black, while the screen holds the window as it is shown; so
+/// a window is then read from the screen at its rectangle.
+fn composition_enabled() -> bool {
+    #[cfg(test)]
+    if let Some(forced) = test_hooks::composition() {
+        return forced;
+    }
+    let mut enabled = 0;
+    let read = unsafe { windows_sys::Win32::Graphics::Dwm::DwmIsCompositionEnabled(&mut enabled) };
+    read == 0 && enabled != 0
+}
+
+fn window_capture_rect(handle: WindowHandle) -> Result<(i32, i32, u32, u32), AdapterError> {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic};
 
@@ -117,7 +141,7 @@ fn window_capture_size(handle: WindowHandle) -> Result<(u32, u32), AdapterError>
     }
     let (width, height) = (width as u32, height as u32);
     gdi_surface::reject_oversized_capture(width, height)?;
-    Ok((width, height))
+    Ok((rect.left, rect.top, width, height))
 }
 
 /// Prefer [`PW_RENDERFULLCONTENT`] for a composited frame; when that yields an
@@ -225,6 +249,26 @@ impl CaptureSurface {
 impl Drop for CaptureSurface {
     fn drop(&mut self) {
         gdi_surface::restore_selected_bitmap(self.dc_pair.memory_dc, self.previous, self.bitmap);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_hooks {
+    use std::cell::Cell;
+
+    thread_local! {
+        static COMPOSITION: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+
+    pub(crate) fn composition() -> Option<bool> {
+        COMPOSITION.with(Cell::get)
+    }
+
+    pub(crate) fn with_composition<R>(enabled: bool, run: impl FnOnce() -> R) -> R {
+        COMPOSITION.with(|cell| cell.set(Some(enabled)));
+        let result = run();
+        COMPOSITION.with(|cell| cell.set(None));
+        result
     }
 }
 
